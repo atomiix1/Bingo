@@ -2,11 +2,12 @@
 
 ## Control desde el móvil y tablero para la tele
 
-`movil.html` permite sacar y reiniciar bolas desde el teléfono. `tele.html`
-muestra en directo el último número a la izquierda y el tablero completo a la
-derecha. Ambas páginas usan una única partida fija en Firebase Realtime
-Database, sin códigos de sala. La página original `index.html` continúa
-funcionando de forma independiente.
+`movil.html` permite sacar bolas al azar, marcar o desmarcar números tocando
+el tablero y reiniciar la partida desde el teléfono. `tele.html` muestra en
+directo el último número a la izquierda y el tablero completo a la derecha.
+Ambas páginas usan una única partida fija en Firebase Realtime Database, sin
+códigos de sala. La página original `index.html` continúa funcionando de forma
+independiente.
 
 ### Configuración de Firebase
 

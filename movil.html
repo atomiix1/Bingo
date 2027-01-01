@@ -47,6 +47,27 @@
     button.secondary { background: #546e7a; }
     button:disabled { opacity: .55; cursor: wait; }
     .remaining { margin: 18px 0; font-size: 1.1rem; }
+    .tracker {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .tracker-number {
+      min-width: 0;
+      min-height: 48px;
+      aspect-ratio: 1;
+      margin: 0;
+      padding: 6px;
+      border: 2px solid #ffffff26;
+      border-radius: 50%;
+      background: #ffffff12;
+      color: #fff;
+    }
+    .tracker-number.drawn {
+      border-color: #81c784;
+      background: #4caf50;
+    }
     .numbers {
       display: flex;
       flex-wrap: wrap;
@@ -80,6 +101,9 @@
       <button id="reset" class="secondary" disabled>Nueva partida</button>
     </div>
     <p id="remaining" class="remaining">Quedan 90 bolas</p>
+    <h2>Tablero</h2>
+    <p>Toca un número para marcarlo o desmarcarlo manualmente.</p>
+    <div id="tracker" class="tracker" aria-label="Tablero de números"></div>
     <h2>Números que han salido</h2>
     <div id="numbers" class="numbers" aria-live="polite"></div>
   </main>
@@ -92,11 +116,23 @@
     const current = document.getElementById("current");
     const remaining = document.getElementById("remaining");
     const numbers = document.getElementById("numbers");
+    const tracker = document.getElementById("tracker");
     const drawButton = document.getElementById("draw");
     const resetButton = document.getElementById("reset");
     let sessionRef;
     let drawnNumbers = [];
     let busy = false;
+
+    for (let number = 1; number <= 90; number++) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "tracker-number";
+      button.dataset.number = number;
+      button.textContent = number;
+      button.disabled = true;
+      button.setAttribute("aria-pressed", "false");
+      tracker.appendChild(button);
+    }
 
     function render() {
       current.textContent = drawnNumbers.at(-1) ?? "?";
@@ -107,16 +143,25 @@
         ball.textContent = number;
         return ball;
       }));
+      tracker.querySelectorAll(".tracker-number").forEach(button => {
+        const isDrawn = drawnNumbers.includes(Number(button.dataset.number));
+        button.classList.toggle("drawn", isDrawn);
+        button.setAttribute("aria-pressed", String(isDrawn));
+        button.disabled = busy;
+      });
       drawButton.disabled = busy || drawnNumbers.length === 90;
       resetButton.disabled = busy;
     }
 
     async function saveNumbers(nextNumbers) {
+      const previousNumbers = drawnNumbers;
       busy = true;
+      drawnNumbers = nextNumbers;
       render();
       try {
         await set(sessionRef, { numeros: nextNumbers, actualizado: Date.now() });
       } catch (error) {
+        drawnNumbers = previousNumbers;
         status.textContent = `No se pudo guardar la partida: ${error.message}`;
         status.classList.add("error");
       } finally {
@@ -163,6 +208,16 @@
       void saveNumbers([...drawnNumbers, number]);
     });
     resetButton.addEventListener("click", () => void saveNumbers([]));
+    tracker.addEventListener("click", event => {
+      const button = event.target.closest(".tracker-number");
+      if (!button || busy) return;
+
+      const number = Number(button.dataset.number);
+      const nextNumbers = drawnNumbers.includes(number)
+        ? drawnNumbers.filter(drawnNumber => drawnNumber !== number)
+        : [...drawnNumbers, number];
+      void saveNumbers(nextNumbers);
+    });
 
     await start();
     }
