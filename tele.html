@@ -170,7 +170,9 @@
       eventIcon.textContent = presentation.icon;
       eventTitle.textContent = presentation.title;
       eventOverlay.hidden = false;
-      eventTimeout = setTimeout(() => { eventOverlay.hidden = true; }, 5000);
+      if (presentation.kind !== "review") {
+        eventTimeout = setTimeout(() => { eventOverlay.hidden = true; }, 5000);
+      }
     }
 
     for (let number = 1; number <= 90; number++) {
