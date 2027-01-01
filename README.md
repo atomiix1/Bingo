@@ -3,11 +3,12 @@
 ## Control desde el móvil y tablero para la tele
 
 `movil.html` permite sacar bolas al azar, marcar o desmarcar números tocando
-el tablero y reiniciar la partida desde el teléfono. `tele.html` muestra en
-directo el último número a la izquierda y el tablero completo a la derecha.
-Ambas páginas usan una única partida fija en Firebase Realtime Database, sin
-códigos de sala. La página original `index.html` continúa funcionando de forma
-independiente.
+el tablero, enviar avisos para revisar línea o bingo y marcar el resultado
+correcto/incorrecto desde el teléfono. `tele.html` muestra en directo el
+último número a la izquierda y el tablero completo a la derecha, además de
+animar los avisos y resultados. Ambas páginas usan una única partida fija en
+Firebase Realtime Database, sin códigos de sala. La página original `index.html`
+continúa funcionando de forma independiente.
 
 ### Configuración de Firebase
 
@@ -29,6 +30,14 @@ independiente.
              "$indice": {
                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 90"
              }
+           },
+           "evento": {
+             ".validate": "newData.hasChildren(['id', 'tipo', 'emitido'])",
+             "id": { ".validate": "newData.isString()" },
+             "tipo": {
+               ".validate": "newData.isString() && newData.val().matches(/^(line-review|bingo-review|line-correct|line-incorrect|bingo-correct|bingo-incorrect)$/)"
+             },
+             "emitido": { ".validate": "newData.isNumber()" }
            }
          }
        }

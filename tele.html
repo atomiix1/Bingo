@@ -64,12 +64,56 @@
       font-weight: 700;
     }
     .number.drawn { border-color: #81c784; background: #4caf50; }
+    .event-overlay[hidden] { display: none; }
+    .event-overlay {
+      position: fixed;
+      z-index: 10;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: #080d18eF;
+      text-align: center;
+    }
+    .event-card {
+      width: min(90vw, 900px);
+      padding: clamp(28px, 6vw, 72px);
+      border: 3px solid #fff6;
+      border-radius: 32px;
+      background: linear-gradient(145deg, #293b5c, #141c2e);
+      box-shadow: 0 0 80px #ffffff30;
+    }
+    .event-icon { display: block; font-size: clamp(5rem, 16vw, 11rem); line-height: 1; }
+    .event-title { margin: 24px 0 0; font-size: clamp(2.5rem, 8vw, 6rem); }
+    .event-review .event-card { border-color: #90caf9; }
+    .event-correct .event-card { border-color: #81c784; }
+    .event-incorrect .event-card { border-color: #ef9a9a; }
+    .event-review .event-card { animation: review-pulse 1s ease-in-out infinite alternate; }
+    .event-correct .event-card { animation: celebrate .65s ease-out both; }
+    .event-incorrect .event-card { animation: incorrect-shake .55s ease-in-out both; }
+    @keyframes review-pulse {
+      from { box-shadow: 0 0 25px #42a5f580; transform: scale(.98); }
+      to { box-shadow: 0 0 80px #42a5f5; transform: scale(1.02); }
+    }
+    @keyframes celebrate {
+      0% { opacity: 0; transform: scale(.35) rotate(-8deg); }
+      65% { opacity: 1; transform: scale(1.08) rotate(3deg); }
+      100% { transform: scale(1) rotate(0); }
+    }
+    @keyframes incorrect-shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-18px); }
+      40%, 80% { transform: translateX(18px); }
+    }
     @media (max-width: 700px) {
       .layout { grid-template-columns: 1fr; gap: 16px; padding: 20px 0; }
       .current { width: min(36vw, 200px); font-size: clamp(3rem, 12vw, 6rem); }
       .grid { grid-template-columns: repeat(9, minmax(0, 1fr)); grid-template-rows: auto; }
     }
     @media (max-width: 420px) { .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+    @media (prefers-reduced-motion: reduce) {
+      .event-card { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+    }
   </style>
 </head>
 <body>
@@ -86,15 +130,48 @@
       <div id="grid" class="grid" aria-label="Números del bingo"></div>
     </section>
   </main>
+  <div id="eventOverlay" class="event-overlay" role="alert" aria-live="assertive" hidden>
+    <div class="event-card">
+      <span id="eventIcon" class="event-icon" aria-hidden="true"></span>
+      <h2 id="eventTitle" class="event-title"></h2>
+    </div>
+  </div>
 
   <script type="module">
     async function initialize() {
-    const { gameRef, onValue } = await import("./firebase-client.js");
+    const { gameRef, gameEventRef, onValue } = await import("./firebase-client.js");
 
     const status = document.getElementById("status");
     const current = document.getElementById("current");
     const count = document.getElementById("count");
     const grid = document.getElementById("grid");
+    const eventOverlay = document.getElementById("eventOverlay");
+    const eventIcon = document.getElementById("eventIcon");
+    const eventTitle = document.getElementById("eventTitle");
+    let eventInitialized = false;
+    let lastEventId;
+    let eventTimeout;
+
+    const eventPresentation = {
+      "line-review": { kind: "review", icon: "🔎", title: "Revisando línea" },
+      "bingo-review": { kind: "review", icon: "🔍", title: "Revisando bingo" },
+      "line-correct": { kind: "correct", icon: "🎉", title: "¡Línea correcta!" },
+      "line-incorrect": { kind: "incorrect", icon: "❌", title: "Línea incorrecta" },
+      "bingo-correct": { kind: "correct", icon: "🏆", title: "¡BINGO CORRECTO!" },
+      "bingo-incorrect": { kind: "incorrect", icon: "🚫", title: "Bingo incorrecto" }
+    };
+
+    function showEvent(event) {
+      const presentation = eventPresentation[event.tipo];
+      if (!presentation) return;
+
+      clearTimeout(eventTimeout);
+      eventOverlay.className = `event-overlay event-${presentation.kind}`;
+      eventIcon.textContent = presentation.icon;
+      eventTitle.textContent = presentation.title;
+      eventOverlay.hidden = false;
+      eventTimeout = setTimeout(() => { eventOverlay.hidden = true; }, 5000);
+    }
 
     for (let number = 1; number <= 90; number++) {
       const cell = document.createElement("div");
@@ -128,6 +205,21 @@
         status.textContent = `Error de sincronización: ${error.message}`;
         status.classList.add("error");
       });
+
+    onValue(gameEventRef(), snapshot => {
+      const event = snapshot.val();
+      if (!eventInitialized) {
+        eventInitialized = true;
+        lastEventId = event?.id;
+        return;
+      }
+      if (!event || typeof event.id !== "string" || event.id === lastEventId) return;
+      lastEventId = event.id;
+      showEvent(event);
+    }, error => {
+      status.textContent = `Error al recibir avisos: ${error.message}`;
+      status.classList.add("error");
+    });
     }
 
     initialize().catch(error => {

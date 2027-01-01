@@ -4,6 +4,7 @@ import {
   ref,
   get,
   set,
+  update,
   onValue
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { firebaseConfig } from "./firebase-config.js";
@@ -25,4 +26,8 @@ export function gameRef() {
   return ref(database, "partidas/partida-unica");
 }
 
-export { get, set, onValue };
+export function gameEventRef() {
+  return ref(database, "partidas/partida-unica/evento");
+}
+
+export { get, set, update, onValue };

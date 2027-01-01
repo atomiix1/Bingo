@@ -47,6 +47,14 @@
     button.secondary { background: #546e7a; }
     button:disabled { opacity: .55; cursor: wait; }
     .remaining { margin: 18px 0; font-size: 1.1rem; }
+    .claims { margin: 24px 0; }
+    .claims h2 { margin-bottom: 8px; }
+    .claims p { color: #cfd8dc; }
+    .claim-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .claim-buttons button { margin: 0; }
+    .claim-buttons .review { background: #3949ab; }
+    .claim-buttons .correct { background: #388e3c; }
+    .claim-buttons .incorrect { background: #c62828; }
     .tracker {
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -87,7 +95,7 @@
     }
     @media (max-width: 380px) {
       body { padding: 14px; }
-      .actions { grid-template-columns: 1fr; }
+      .actions, .claim-buttons { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -101,6 +109,18 @@
       <button id="reset" class="secondary" disabled>Nueva partida</button>
     </div>
     <p id="remaining" class="remaining">Quedan 90 bolas</p>
+    <section class="claims" aria-labelledby="claimsTitle">
+      <h2 id="claimsTitle">Revisión de premios</h2>
+      <p>Envía el aviso y el resultado para mostrarlo en la tele.</p>
+      <div class="claim-buttons">
+        <button class="review" data-event="line-review" disabled>Revisar línea</button>
+        <button class="review" data-event="bingo-review" disabled>Revisar bingo</button>
+        <button class="correct" data-event="line-correct" disabled>Línea correcta</button>
+        <button class="incorrect" data-event="line-incorrect" disabled>Línea incorrecta</button>
+        <button class="correct" data-event="bingo-correct" disabled>Bingo correcto</button>
+        <button class="incorrect" data-event="bingo-incorrect" disabled>Bingo incorrecto</button>
+      </div>
+    </section>
     <h2>Tablero</h2>
     <p>Toca un número para marcarlo o desmarcarlo manualmente.</p>
     <div id="tracker" class="tracker" aria-label="Tablero de números"></div>
@@ -110,7 +130,8 @@
 
   <script type="module">
     async function initialize() {
-    const { gameRef, get, set, onValue } = await import("./firebase-client.js");
+    const { gameRef, gameEventRef, get, set, update, onValue } =
+      await import("./firebase-client.js");
 
     const status = document.getElementById("status");
     const current = document.getElementById("current");
@@ -119,6 +140,7 @@
     const tracker = document.getElementById("tracker");
     const drawButton = document.getElementById("draw");
     const resetButton = document.getElementById("reset");
+    const claimButtons = document.querySelectorAll("[data-event]");
     let sessionRef;
     let drawnNumbers = [];
     let busy = false;
@@ -149,6 +171,7 @@
         button.setAttribute("aria-pressed", String(isDrawn));
         button.disabled = busy;
       });
+      claimButtons.forEach(button => { button.disabled = busy; });
       drawButton.disabled = busy || drawnNumbers.length === 90;
       resetButton.disabled = busy;
     }
@@ -159,7 +182,7 @@
       drawnNumbers = nextNumbers;
       render();
       try {
-        await set(sessionRef, { numeros: nextNumbers, actualizado: Date.now() });
+        await update(sessionRef, { numeros: nextNumbers, actualizado: Date.now() });
       } catch (error) {
         drawnNumbers = previousNumbers;
         status.textContent = `No se pudo guardar la partida: ${error.message}`;
@@ -208,6 +231,28 @@
       void saveNumbers([...drawnNumbers, number]);
     });
     resetButton.addEventListener("click", () => void saveNumbers([]));
+    claimButtons.forEach(button => {
+      button.addEventListener("click", async () => {
+        if (busy) return;
+        busy = true;
+        render();
+        try {
+          await set(gameEventRef(), {
+            id: crypto.randomUUID(),
+            tipo: button.dataset.event,
+            emitido: Date.now()
+          });
+          status.textContent = "Aviso enviado a la tele";
+          status.classList.remove("error");
+        } catch (error) {
+          status.textContent = `No se pudo enviar el aviso: ${error.message}`;
+          status.classList.add("error");
+        } finally {
+          busy = false;
+          render();
+        }
+      });
+    });
     tracker.addEventListener("click", event => {
       const button = event.target.closest(".tracker-number");
       if (!button || busy) return;
