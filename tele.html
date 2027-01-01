@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101626">
+  <title>Tablero de bingo</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: clamp(14px, 3vw, 40px);
+      font-family: Arial, sans-serif;
+      color: #fff;
+      background: radial-gradient(circle at top, #263555, #101626 68%);
+    }
+    main { width: min(100%, 1500px); margin: 0 auto; }
+    header { text-align: center; }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 4rem); }
+    .status { min-height: 1.5em; color: #cfd8dc; }
+    .status.error { color: #ff8a80; }
+    form { display: flex; justify-content: center; gap: 10px; margin: 18px 0; }
+    input, form button {
+      min-height: 46px;
+      padding: 10px 14px;
+      border: 0;
+      border-radius: 8px;
+      font: inherit;
+    }
+    input { width: min(100%, 330px); }
+    form button { background: #ff4081; color: #fff; font-weight: 700; }
+    .game { display: none; }
+    .game.visible { display: block; }
+    .summary {
+      display: grid;
+      grid-template-columns: minmax(180px, 330px) 1fr;
+      gap: clamp(18px, 4vw, 48px);
+      align-items: center;
+      margin: 24px 0 36px;
+    }
+    .current {
+      display: grid;
+      width: min(40vw, 300px);
+      aspect-ratio: 1;
+      margin: 0 auto;
+      place-items: center;
+      border-radius: 50%;
+      background: #ffd54f;
+      color: #222;
+      font-size: clamp(6rem, 18vw, 12rem);
+      font-weight: 800;
+      box-shadow: 0 0 40px #ffffff38;
+    }
+    .count { font-size: clamp(1.4rem, 3vw, 2.2rem); text-align: center; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      gap: clamp(5px, 1vw, 14px);
+    }
+    .number {
+      display: grid;
+      aspect-ratio: 1;
+      place-items: center;
+      border: 2px solid #ffffff26;
+      border-radius: 50%;
+      background: #ffffff12;
+      color: #fff;
+      font-size: clamp(.75rem, 2.3vw, 2rem);
+      font-weight: 700;
+    }
+    .number.drawn { border-color: #81c784; background: #4caf50; }
+    @media (max-width: 700px) {
+      .summary { grid-template-columns: 1fr; }
+      .current { width: min(56vw, 240px); }
+      .grid { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+    }
+    @media (max-width: 420px) { .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>🎱 Bingo 1-90</h1>
+      <p id="status" class="status" role="status">Introduce el código de partida o abre el enlace compartido.</p>
+      <form id="joinForm">
+        <input id="sessionId" type="text" inputmode="text" autocomplete="off"
+          maxlength="32" pattern="[a-fA-F0-9]{32}" aria-label="Código de partida"
+          placeholder="Código de partida (32 caracteres)" required>
+        <button type="submit">Conectar</button>
+      </form>
+    </header>
+    <section id="game" class="game" aria-live="polite">
+      <div class="summary">
+        <div id="current" class="current">?</div>
+        <p id="count" class="count">Han salido 0 de 90 números</p>
+      </div>
+      <div id="grid" class="grid" aria-label="Números del bingo"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    async function initialize() {
+    const { gameRef, onValue } = await import("./firebase-client.js");
+
+    const status = document.getElementById("status");
+    const form = document.getElementById("joinForm");
+    const sessionInput = document.getElementById("sessionId");
+    const game = document.getElementById("game");
+    const current = document.getElementById("current");
+    const count = document.getElementById("count");
+    const grid = document.getElementById("grid");
+
+    for (let number = 1; number <= 90; number++) {
+      const cell = document.createElement("div");
+      cell.className = "number";
+      cell.id = `number-${number}`;
+      cell.textContent = number;
+      grid.appendChild(cell);
+    }
+
+    const sessionFromUrl = new URLSearchParams(location.search).get("partida");
+    if (sessionFromUrl) sessionInput.value = sessionFromUrl;
+
+    let unsubscribe;
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const sessionId = sessionInput.value.trim().toLowerCase();
+      if (!/^[a-f0-9]{32}$/.test(sessionId)) {
+        status.textContent = "El código debe tener 32 caracteres hexadecimales.";
+        status.classList.add("error");
+        return;
+      }
+
+      unsubscribe?.();
+      const url = new URL(location.href);
+      url.searchParams.set("partida", sessionId);
+      history.replaceState(null, "", url);
+      status.textContent = "Conectando a la partida...";
+      status.classList.remove("error");
+      game.classList.add("visible");
+
+      unsubscribe = onValue(gameRef(sessionId), snapshot => {
+        const data = snapshot.val();
+        const values = data?.numeros ?? [];
+        if (!data || !Array.isArray(values) || values.length > 90 ||
+            values.some(number => !Number.isInteger(number) || number < 1 || number > 90) ||
+            new Set(values).size !== values.length) {
+          status.textContent = "No hay una partida válida con ese código.";
+          status.classList.add("error");
+          current.textContent = "?";
+          count.textContent = "Han salido 0 de 90 números";
+          grid.querySelectorAll(".drawn").forEach(cell => cell.classList.remove("drawn"));
+          return;
+        }
+
+        current.textContent = values.at(-1) ?? "?";
+        count.textContent = `Han salido ${values.length} de 90 números`;
+        grid.querySelectorAll(".drawn").forEach(cell => cell.classList.remove("drawn"));
+        values.forEach(number => document.getElementById(`number-${number}`).classList.add("drawn"));
+        status.textContent = "En directo";
+        status.classList.remove("error");
+      }, error => {
+        status.textContent = `Error de sincronización: ${error.message}`;
+        status.classList.add("error");
+      });
+    });
+
+    if (sessionFromUrl && /^[a-fA-F0-9]{32}$/.test(sessionFromUrl)) {
+      form.requestSubmit();
+    }
+    }
+
+    initialize().catch(error => {
+      const status = document.getElementById("status");
+      status.textContent = error.message;
+      status.classList.add("error");
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1e1e2f">
+  <title>Control móvil - Bingo 1-90</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+      color: #fff;
+      background: linear-gradient(135deg, #1e1e2f, #2d2d55);
+    }
+    main { width: min(100%, 560px); margin: 0 auto; text-align: center; }
+    h1 { margin: 8px 0; font-size: clamp(1.8rem, 8vw, 2.6rem); }
+    .status { min-height: 1.5em; color: #cfd8dc; }
+    .status.error { color: #ff8a80; }
+    .ball {
+      display: grid;
+      width: min(58vw, 240px);
+      aspect-ratio: 1;
+      margin: 20px auto;
+      place-items: center;
+      border-radius: 50%;
+      background: #ffd54f;
+      color: #222;
+      font-size: clamp(5rem, 25vw, 8rem);
+      font-weight: 700;
+      box-shadow: 0 0 30px #ffffff4d;
+    }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    button {
+      min-height: 54px;
+      padding: 12px 16px;
+      border: 0;
+      border-radius: 12px;
+      background: #ff4081;
+      color: white;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.secondary { background: #546e7a; }
+    button:disabled { opacity: .55; cursor: wait; }
+    .remaining { margin: 18px 0; font-size: 1.1rem; }
+    .share {
+      margin: 24px 0;
+      padding: 16px;
+      border-radius: 12px;
+      background: #ffffff12;
+      text-align: left;
+    }
+    .share p { margin: 0 0 10px; }
+    .share-link { overflow-wrap: anywhere; color: #ffe082; }
+    .share button { width: 100%; margin-top: 12px; background: #3949ab; }
+    .numbers {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .number {
+      display: grid;
+      width: 42px;
+      height: 42px;
+      place-items: center;
+      border-radius: 50%;
+      background: #fff;
+      color: #222;
+      font-weight: 700;
+    }
+    @media (max-width: 380px) {
+      body { padding: 14px; }
+      .actions { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>🎱 Control del bingo</h1>
+    <p id="status" class="status" role="status">Conectando...</p>
+    <div id="current" class="ball" aria-label="Último número">?</div>
+    <div class="actions">
+      <button id="draw" disabled>Sacar bola</button>
+      <button id="reset" class="secondary" disabled>Nueva partida</button>
+    </div>
+    <p id="remaining" class="remaining">Quedan 90 bolas</p>
+    <section class="share">
+      <p><strong>Abre este enlace en la tele</strong></p>
+      <a id="tvLink" class="share-link" href="tele.html"></a>
+      <button id="copy" type="button">Copiar enlace de la tele</button>
+    </section>
+    <h2>Números que han salido</h2>
+    <div id="numbers" class="numbers" aria-live="polite"></div>
+  </main>
+
+  <script type="module">
+    async function initialize() {
+    const { gameRef, get, set, onValue } = await import("./firebase-client.js");
+
+    const status = document.getElementById("status");
+    const current = document.getElementById("current");
+    const remaining = document.getElementById("remaining");
+    const numbers = document.getElementById("numbers");
+    const drawButton = document.getElementById("draw");
+    const resetButton = document.getElementById("reset");
+    const copyButton = document.getElementById("copy");
+    const tvLink = document.getElementById("tvLink");
+    const sessionStorageKey = "bingo-tv-session";
+    let sessionId;
+    let sessionRef;
+    let drawnNumbers = [];
+    let busy = false;
+
+    function makeSessionId() {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+    }
+
+    function render() {
+      current.textContent = drawnNumbers.at(-1) ?? "?";
+      remaining.textContent = `Quedan ${90 - drawnNumbers.length} bolas`;
+      numbers.replaceChildren(...drawnNumbers.map(number => {
+        const ball = document.createElement("span");
+        ball.className = "number";
+        ball.textContent = number;
+        return ball;
+      }));
+      drawButton.disabled = busy || drawnNumbers.length === 90;
+      resetButton.disabled = busy;
+    }
+
+    async function saveNumbers(nextNumbers) {
+      busy = true;
+      render();
+      try {
+        await set(sessionRef, { numeros: nextNumbers, actualizado: Date.now() });
+      } catch (error) {
+        status.textContent = `No se pudo guardar la partida: ${error.message}`;
+        status.classList.add("error");
+      } finally {
+        busy = false;
+        render();
+      }
+    }
+
+    async function start() {
+      sessionId = localStorage.getItem(sessionStorageKey);
+      if (!/^[a-f0-9]{32}$/.test(sessionId || "")) {
+        sessionId = makeSessionId();
+        localStorage.setItem(sessionStorageKey, sessionId);
+      }
+
+      sessionRef = gameRef(sessionId);
+      const tvUrl = new URL("tele.html", location.href);
+      tvUrl.searchParams.set("partida", sessionId);
+      tvLink.href = tvUrl.href;
+      tvLink.textContent = tvUrl.href;
+
+      const snapshot = await get(sessionRef);
+      if (!snapshot.exists()) {
+        await set(sessionRef, { numeros: [], actualizado: Date.now() });
+      }
+
+      onValue(sessionRef, snapshot => {
+        const data = snapshot.val();
+        const values = data?.numeros ?? [];
+        if (!Array.isArray(values) || values.length > 90 ||
+            values.some(number => !Number.isInteger(number) || number < 1 || number > 90) ||
+            new Set(values).size !== values.length) {
+          status.textContent = "La partida sincronizada contiene datos no válidos.";
+          status.classList.add("error");
+          drawButton.disabled = true;
+          resetButton.disabled = true;
+          return;
+        }
+        drawnNumbers = values;
+        status.textContent = "Sincronizado con Firebase";
+        status.classList.remove("error");
+        render();
+      }, error => {
+        status.textContent = `Error de sincronización: ${error.message}`;
+        status.classList.add("error");
+      });
+    }
+
+    drawButton.addEventListener("click", () => {
+      if (busy || drawnNumbers.length >= 90) return;
+      const available = Array.from({ length: 90 }, (_, index) => index + 1)
+        .filter(number => !drawnNumbers.includes(number));
+      const number = available[Math.floor(Math.random() * available.length)];
+      void saveNumbers([...drawnNumbers, number]);
+    });
+    resetButton.addEventListener("click", () => void saveNumbers([]));
+    copyButton.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(tvLink.href);
+        copyButton.textContent = "Enlace copiado";
+        setTimeout(() => { copyButton.textContent = "Copiar enlace de la tele"; }, 1800);
+      } catch (error) {
+        status.textContent = `No se pudo copiar el enlace: ${error.message}`;
+        status.classList.add("error");
+      }
+    });
+
+    await start();
+    }
+
+    initialize().catch(error => {
+      const status = document.getElementById("status");
+      status.textContent = error.message;
+      status.classList.add("error");
+    });
+  </script>
+</body>
+</html>
