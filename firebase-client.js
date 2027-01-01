@@ -21,8 +21,8 @@ if (missingConfig.length) {
 const app = initializeApp(firebaseConfig);
 const database = getDatabase(app);
 
-export function gameRef(sessionId) {
-  return ref(database, `partidas/${sessionId}`);
+export function gameRef() {
+  return ref(database, "partidas/partida-unica");
 }
 
 export { get, set, onValue };

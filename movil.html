@@ -47,16 +47,6 @@
     button.secondary { background: #546e7a; }
     button:disabled { opacity: .55; cursor: wait; }
     .remaining { margin: 18px 0; font-size: 1.1rem; }
-    .share {
-      margin: 24px 0;
-      padding: 16px;
-      border-radius: 12px;
-      background: #ffffff12;
-      text-align: left;
-    }
-    .share p { margin: 0 0 10px; }
-    .share-link { overflow-wrap: anywhere; color: #ffe082; }
-    .share button { width: 100%; margin-top: 12px; background: #3949ab; }
     .numbers {
       display: flex;
       flex-wrap: wrap;
@@ -90,11 +80,6 @@
       <button id="reset" class="secondary" disabled>Nueva partida</button>
     </div>
     <p id="remaining" class="remaining">Quedan 90 bolas</p>
-    <section class="share">
-      <p><strong>Abre este enlace en la tele</strong></p>
-      <a id="tvLink" class="share-link" href="tele.html"></a>
-      <button id="copy" type="button">Copiar enlace de la tele</button>
-    </section>
     <h2>Números que han salido</h2>
     <div id="numbers" class="numbers" aria-live="polite"></div>
   </main>
@@ -109,18 +94,9 @@
     const numbers = document.getElementById("numbers");
     const drawButton = document.getElementById("draw");
     const resetButton = document.getElementById("reset");
-    const copyButton = document.getElementById("copy");
-    const tvLink = document.getElementById("tvLink");
-    const sessionStorageKey = "bingo-tv-session";
-    let sessionId;
     let sessionRef;
     let drawnNumbers = [];
     let busy = false;
-
-    function makeSessionId() {
-      const bytes = crypto.getRandomValues(new Uint8Array(16));
-      return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
-    }
 
     function render() {
       current.textContent = drawnNumbers.at(-1) ?? "?";
@@ -150,17 +126,7 @@
     }
 
     async function start() {
-      sessionId = localStorage.getItem(sessionStorageKey);
-      if (!/^[a-f0-9]{32}$/.test(sessionId || "")) {
-        sessionId = makeSessionId();
-        localStorage.setItem(sessionStorageKey, sessionId);
-      }
-
-      sessionRef = gameRef(sessionId);
-      const tvUrl = new URL("tele.html", location.href);
-      tvUrl.searchParams.set("partida", sessionId);
-      tvLink.href = tvUrl.href;
-      tvLink.textContent = tvUrl.href;
+      sessionRef = gameRef();
 
       const snapshot = await get(sessionRef);
       if (!snapshot.exists()) {
@@ -180,7 +146,7 @@
           return;
         }
         drawnNumbers = values;
-        status.textContent = "Sincronizado con Firebase";
+        status.textContent = "Sincronizado con la tele";
         status.classList.remove("error");
         render();
       }, error => {
@@ -197,16 +163,6 @@
       void saveNumbers([...drawnNumbers, number]);
     });
     resetButton.addEventListener("click", () => void saveNumbers([]));
-    copyButton.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(tvLink.href);
-        copyButton.textContent = "Enlace copiado";
-        setTimeout(() => { copyButton.textContent = "Copiar enlace de la tele"; }, 1800);
-      } catch (error) {
-        status.textContent = `No se pudo copiar el enlace: ${error.message}`;
-        status.classList.add("error");
-      }
-    });
 
     await start();
     }

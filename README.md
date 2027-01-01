@@ -3,9 +3,10 @@
 ## Control desde el móvil y tablero para la tele
 
 `movil.html` permite sacar y reiniciar bolas desde el teléfono. `tele.html`
-muestra en directo el último número y el tablero completo; ambos comparten la
-partida mediante Firebase Realtime Database. La página original `index.html`
-continúa funcionando de forma independiente.
+muestra en directo el último número a la izquierda y el tablero completo a la
+derecha. Ambas páginas usan una única partida fija en Firebase Realtime
+Database, sin códigos de sala. La página original `index.html` continúa
+funcionando de forma independiente.
 
 ### Configuración de Firebase
 
@@ -19,9 +20,9 @@ continúa funcionando de forma independiente.
    {
      "rules": {
        "partidas": {
-         "$partidaId": {
-           ".read": "$partidaId.matches(/^[a-f0-9]{32}$/)",
-           ".write": "$partidaId.matches(/^[a-f0-9]{32}$/)",
+         "partida-unica": {
+           ".read": true,
+           ".write": true,
            ".validate": "newData.child('actualizado').isNumber() && newData.child('numeros').numChildren() <= 90",
            "numeros": {
              "$indice": {
@@ -34,9 +35,8 @@ continúa funcionando de forma independiente.
    }
    ```
 
-   Cada partida usa un identificador aleatorio de 128 bits. Con estas reglas,
-   el enlace/código da permiso para leer y modificar la partida; compártelo
-   solo con personas de confianza.
+   Estas reglas permiten que cualquier persona con acceso a la base de datos
+   lea y modifique la partida única.
 4. Publica los archivos en GitHub Pages y abre `movil.html` en el teléfono.
-   Copia el enlace de la tele en el navegador de la televisión. Los dos
-   dispositivos deben tener conexión a Internet.
+   Abre `tele.html` en la televisión. Los dos dispositivos deben tener
+   conexión a Internet.

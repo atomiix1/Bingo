@@ -10,70 +10,64 @@
     body {
       margin: 0;
       min-height: 100vh;
-      padding: clamp(14px, 3vw, 40px);
+      padding: clamp(12px, 2vw, 28px);
       font-family: Arial, sans-serif;
       color: #fff;
       background: radial-gradient(circle at top, #263555, #101626 68%);
     }
-    main { width: min(100%, 1500px); margin: 0 auto; }
+    main { width: min(100%, 1900px); min-height: calc(100vh - 2 * clamp(12px, 2vw, 28px)); margin: 0 auto; }
     header { text-align: center; }
-    h1 { margin: 0; font-size: clamp(2rem, 5vw, 4rem); }
+    h1 { margin: 0; font-size: clamp(1.5rem, 3vw, 3rem); }
     .status { min-height: 1.5em; color: #cfd8dc; }
     .status.error { color: #ff8a80; }
-    form { display: flex; justify-content: center; gap: 10px; margin: 18px 0; }
-    input, form button {
-      min-height: 46px;
-      padding: 10px 14px;
-      border: 0;
-      border-radius: 8px;
-      font: inherit;
-    }
-    input { width: min(100%, 330px); }
-    form button { background: #ff4081; color: #fff; font-weight: 700; }
-    .game { display: none; }
-    .game.visible { display: block; }
-    .summary {
+    .layout {
       display: grid;
-      grid-template-columns: minmax(180px, 330px) 1fr;
-      gap: clamp(18px, 4vw, 48px);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+      gap: clamp(14px, 2vw, 32px);
       align-items: center;
-      margin: 24px 0 36px;
+      min-height: calc(100vh - 115px);
     }
+    .last-number { text-align: center; }
     .current {
       display: grid;
-      width: min(40vw, 300px);
+      width: min(22vw, 34vh, 360px);
       aspect-ratio: 1;
       margin: 0 auto;
       place-items: center;
       border-radius: 50%;
       background: #ffd54f;
       color: #222;
-      font-size: clamp(6rem, 18vw, 12rem);
+      font-size: clamp(4rem, 12vw, 10rem);
       font-weight: 800;
       box-shadow: 0 0 40px #ffffff38;
     }
-    .count { font-size: clamp(1.4rem, 3vw, 2.2rem); text-align: center; }
+    .count { font-size: clamp(1rem, 2vw, 1.8rem); text-align: center; }
     .grid {
       display: grid;
-      grid-template-columns: repeat(10, minmax(0, 1fr));
-      gap: clamp(5px, 1vw, 14px);
+      grid-template-columns: repeat(10, min(8vh, 8vw));
+      grid-template-rows: repeat(9, min(8vh, 8vw));
+      gap: clamp(4px, .6vh, 10px);
+      justify-content: center;
+      align-content: center;
     }
     .number {
       display: grid;
+      min-width: 0;
+      min-height: 0;
       aspect-ratio: 1;
       place-items: center;
       border: 2px solid #ffffff26;
       border-radius: 50%;
       background: #ffffff12;
       color: #fff;
-      font-size: clamp(.75rem, 2.3vw, 2rem);
+      font-size: clamp(.8rem, 1.8vh, 1.6rem);
       font-weight: 700;
     }
     .number.drawn { border-color: #81c784; background: #4caf50; }
     @media (max-width: 700px) {
-      .summary { grid-template-columns: 1fr; }
-      .current { width: min(56vw, 240px); }
-      .grid { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+      .layout { grid-template-columns: 1fr; gap: 16px; padding: 20px 0; }
+      .current { width: min(36vw, 200px); font-size: clamp(3rem, 12vw, 6rem); }
+      .grid { grid-template-columns: repeat(9, minmax(0, 1fr)); grid-template-rows: auto; }
     }
     @media (max-width: 420px) { .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
   </style>
@@ -82,16 +76,10 @@
   <main>
     <header>
       <h1>🎱 Bingo 1-90</h1>
-      <p id="status" class="status" role="status">Introduce el código de partida o abre el enlace compartido.</p>
-      <form id="joinForm">
-        <input id="sessionId" type="text" inputmode="text" autocomplete="off"
-          maxlength="32" pattern="[a-fA-F0-9]{32}" aria-label="Código de partida"
-          placeholder="Código de partida (32 caracteres)" required>
-        <button type="submit">Conectar</button>
-      </form>
+      <p id="status" class="status" role="status">Conectando con el control móvil...</p>
     </header>
-    <section id="game" class="game" aria-live="polite">
-      <div class="summary">
+    <section class="layout" aria-live="polite">
+      <div class="last-number">
         <div id="current" class="current">?</div>
         <p id="count" class="count">Han salido 0 de 90 números</p>
       </div>
@@ -104,9 +92,6 @@
     const { gameRef, onValue } = await import("./firebase-client.js");
 
     const status = document.getElementById("status");
-    const form = document.getElementById("joinForm");
-    const sessionInput = document.getElementById("sessionId");
-    const game = document.getElementById("game");
     const current = document.getElementById("current");
     const count = document.getElementById("count");
     const grid = document.getElementById("grid");
@@ -119,34 +104,13 @@
       grid.appendChild(cell);
     }
 
-    const sessionFromUrl = new URLSearchParams(location.search).get("partida");
-    if (sessionFromUrl) sessionInput.value = sessionFromUrl;
-
-    let unsubscribe;
-    form.addEventListener("submit", event => {
-      event.preventDefault();
-      const sessionId = sessionInput.value.trim().toLowerCase();
-      if (!/^[a-f0-9]{32}$/.test(sessionId)) {
-        status.textContent = "El código debe tener 32 caracteres hexadecimales.";
-        status.classList.add("error");
-        return;
-      }
-
-      unsubscribe?.();
-      const url = new URL(location.href);
-      url.searchParams.set("partida", sessionId);
-      history.replaceState(null, "", url);
-      status.textContent = "Conectando a la partida...";
-      status.classList.remove("error");
-      game.classList.add("visible");
-
-      unsubscribe = onValue(gameRef(sessionId), snapshot => {
+    onValue(gameRef(), snapshot => {
         const data = snapshot.val();
         const values = data?.numeros ?? [];
-        if (!data || !Array.isArray(values) || values.length > 90 ||
+        if (!Array.isArray(values) || values.length > 90 ||
             values.some(number => !Number.isInteger(number) || number < 1 || number > 90) ||
             new Set(values).size !== values.length) {
-          status.textContent = "No hay una partida válida con ese código.";
+          status.textContent = "La partida sincronizada contiene datos no válidos.";
           status.classList.add("error");
           current.textContent = "?";
           count.textContent = "Han salido 0 de 90 números";
@@ -164,11 +128,6 @@
         status.textContent = `Error de sincronización: ${error.message}`;
         status.classList.add("error");
       });
-    });
-
-    if (sessionFromUrl && /^[a-fA-F0-9]{32}$/.test(sessionFromUrl)) {
-      form.requestSubmit();
-    }
     }
 
     initialize().catch(error => {
